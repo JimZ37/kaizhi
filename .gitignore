@@ -13,3 +13,5 @@
 !plugin/skills/autopilot-acceptance/references/coding.md
 !inspect_install.py
 !tests/*.py
+!install.py
+!INSTALL.md

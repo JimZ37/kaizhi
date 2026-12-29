@@ -28,7 +28,7 @@ def rpc(method, params, rid):
         raise RuntimeError("app-server stopped")
 
 
-def main():
+def main(reviewed=False, expected=None):
     rpc("initialize", {"clientInfo": {"name": "autopilot-local-check", "version": "1.0.0"},
                        "capabilities": {"experimentalApi": True}}, 1)
     rpc("initialized", {}, None)
@@ -37,7 +37,7 @@ def main():
     for e in info["errors"]:
         print(e["path"], e["message"][:130])
     for h in hooks:
-        print(h["key"], h["sourcePath"], h["trustStatus"], h["enabled"], h["timeoutSec"])
+        print(h["eventName"], h["trustStatus"], "enabled" if h["enabled"] else "disabled")
     events = {"userPromptSubmit", "preToolUse", "postToolUse", "stop", "interrupt", "subagentStart"}
     if len(hooks) != len(events) or {h["eventName"] for h in hooks} != events:
         raise RuntimeError("Unexpected AutoPilot hooks")
@@ -47,8 +47,21 @@ def main():
     if read(BASE / "plugin") != read(installed):
         raise RuntimeError("Plugin payload differs from source")
     print("All installed plugin files match the local source.")
+    if expected is not None and not installed.samefile(expected):
+        raise RuntimeError("Different source loaded")
+    if not all(h["enabled"] for h in hooks):
+        raise RuntimeError("A hook is disabled. Check Codex Settings > Hooks.")
+    if reviewed and any(h["trustStatus"] != "trusted" for h in hooks):
+        if not all(h["key"].startswith(PLUGIN + ":hooks/hooks.json:") and not h["isManaged"]
+                   and Path(h["sourcePath"]).samefile(installed / "hooks/hooks.json") for h in hooks):
+            raise RuntimeError("Unexpected hook source")
+        edits = {h["key"]: {"trusted_hash": h["currentHash"]} for h in hooks}
+        rpc("config/value/write", {"keyPath":"hooks.state", "value":edits, "mergeStrategy":"upsert"}, 3)
+        return True
     if not all(h["trustStatus"] == "trusted" and h["enabled"] for h in hooks):
         sys.exit(2)
+    if expected is not None:
+        return False
     db = Path(os.environ["LOCALAPPDATA"], "OpenAI", "Codex", "AutoPilot", "state.sqlite3")
     if db.is_file():
         conn = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)
@@ -65,14 +78,21 @@ def main():
             conn.close()
 
 
-if __name__ == "__main__":
+def inspect(reviewed=False, expected=None):
+    global p
     p = subprocess.Popen([CLI, "app-server", "--stdio"], stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8")
     try:
-        main()
+        changed = main(reviewed, expected)
     finally:
         p.stdin.close()
         try:
             p.wait(3)
         except subprocess.TimeoutExpired:
             p.kill()
+    if changed:
+        inspect(expected=expected)
+
+
+if __name__ == "__main__":
+    inspect()

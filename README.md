@@ -2,6 +2,16 @@
 
 让本地 Codex 在写代码前先检查方案，在交付前再检查实际结果。适用于 Windows 上的 Codex 本地编程会话。
 
+## 把链接发给 Codex 安装
+
+复制下面整句话到已登录的 Windows 本地 Codex 对话即可。
+
+> 请帮我安装 https://github.com/JimZ37/kaizhi ，按 INSTALL.md 检查源码，我授权你仅信任本次检查过的开智六个 Hook。安装后验证是否已启用。
+
+[给 Codex 的安装步骤](INSTALL.md) · [源码与六个钩子](plugin/hooks/hooks.json) · [数据与费用](#数据与费用)
+
+需要 Git、Codex CLI 和带 py 启动器的 Python 3.12。安装器会注册用户级插件。独立评审使用当前 Codex 登录和用量，可能处理代码和对话片段。只发送网址时，Codex 可能会先询问你的意图。
+
 ## 一次开发会经历什么
 
 假设你要求单条和批量查询都忽略 SKU 中的连字符。开智会先核对方案有没有覆盖两个入口。通过后，编码规范会提醒开发助手查找共用的处理函数、保留原有校验。交付时，独立的只读 Codex 会话会核对改动和测试证据，发现有依据的遗漏时让原会话继续修复。
@@ -23,11 +33,10 @@
 ~~~powershell
 git clone https://github.com/JimZ37/kaizhi.git
 Set-Location kaizhi
-codex plugin marketplace add .
-codex plugin add autopilot@autopilot-local
+py -3.12 -B install.py
 ~~~
 
-插件沿用内部标识 autopilot。在 Codex 的 Hooks 设置或 CLI 的 /hooks 中审阅六条钩子，确认后启用。重新打开会话并运行以下命令核对安装和最近的触发记录。
+手动安装默认保留信任选择，退出码 2 表示已安装但待审阅。插件沿用内部标识 autopilot。在 Codex 的 Hooks 设置或 CLI 的 /hooks 中审阅六条钩子，确认后启用。重新打开会话并运行以下命令核对安装和最近的触发记录。
 
 ~~~powershell
 py -3.12 -B inspect_install.py
