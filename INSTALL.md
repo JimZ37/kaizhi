@@ -1,5 +1,7 @@
 # 让 Codex 安装开智
 
+**简体中文** · [English](INSTALL.en.md)
+
 以下步骤适用于明确要求安装开智的用户。只提供链接或要求阅读代码时，请先明确意图。无需修改业务项目、全局 AGENTS.md 或 Git 凭据设置。
 
 1. 在本机 PowerShell 检查 Windows、git --version、codex --version、codex login status 和 py -3.12 -V。缺少依赖时说明缺项，按用户授权补齐。不要读取或打印凭据文件。未登录时请用户完成 Codex 登录。

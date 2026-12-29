@@ -15,3 +15,5 @@
 !tests/*.py
 !install.py
 !INSTALL.md
+!README.en.md
+!INSTALL.en.md
