@@ -1,6 +1,6 @@
 {
   "name": "autopilot",
-  "version": "1.2.3",
+  "version": "1.3.0",
   "description": "一次方案预审，内置 Ponytail 编码规范，按实际结果收尾验收。最多自动追加三轮修正。",
   "author": {
     "name": "Local developer"
@@ -10,7 +10,7 @@
   "interface": {
     "displayName": "开智",
     "shortDescription": "预审方案、按 Ponytail 规范编码、自动复核结果",
-    "longDescription": "开工前独立核对一次方案，未通过则暂停。编码时优先复用项目现有实现，从共同根因修复问题。交付前核对真实证据，最多追加三轮必要修正。",
+    "longDescription": "开工前自动补齐或纠正方案，通过后直接继续。无法自行解决的决定或预审故障才暂停。编码时优先复用项目现有实现，从共同根因修复问题。交付前核对真实证据，最多追加三轮必要修正。",
     "developerName": "Local developer",
     "category": "Productivity",
     "capabilities": [

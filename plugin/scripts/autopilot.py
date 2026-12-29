@@ -190,7 +190,7 @@ def preflight(db, key, state, event, planner):
         actions = suggestions(result)
         status = result["verdict"]
         plan = clean(result.get("plan", ""), 1100)
-        if status not in ("pass", "hold") or (status == "pass" and not plan):
+        if status not in ("pass", "revised", "hold") or (status != "hold" and not plan):
             raise ValueError("unknown plan verdict")
         reason = clean(result["reason"], 240)
     except Exception as exc:
@@ -201,22 +201,25 @@ def preflight(db, key, state, event, planner):
         current = load(db, key)
         if not current or current["busy"] != nonce:
             return planning.defer("任务已被中断或需求发生变化，放弃旧方案。")
-        current.update(busy="", plan="pass" if status == "pass" else "hold")
-        if status == "pass":
+        approved = status in ("pass", "revised")
+        current.update(busy="", plan="pass" if approved else "hold")
+        if approved:
             current["approved_plan"] = plan
+            if source == "write" and state["mode"] != "design" and (status == "revised" or actions):
+                current["awaiting_edit"] = True
         else:
             current["hold"] = "调用 开智 方案预审 · " + ("未完成" if status.startswith("error") else "未通过") + "，已暂停开发。" + reason
             if actions:
                 current["hold"] += "\n待确认建议：" + "；".join(actions)
         save(db, key, current)
         log(db, key, current, "plan_" + status, int((time.monotonic()-then)*1000))
-    if status != "pass":
+    if not approved:
         return planning.defer(current["hold"] + " 请向用户说明并等待新指示，禁止重试或改写文件。")
     rules = "" if state["mode"] == "design" else coding_rules() + "\n" + HANDOFF
-    notice = "调用 开智 方案预审 · 通过"
+    notice = "调用 开智 方案预审 · " + ("已自动修正并通过" if status == "revised" else "通过")
     if rules:
         notice += "\n" + CODING_NOTICE
-    return {"systemMessage": notice, **planning.feedback(source, plan, actions, rules)}
+    return {"systemMessage": notice, **planning.feedback(source, plan, actions, rules, status == "revised")}
 
 
 def handle(event, folder=DATA, reviewer=review, planner=plan_review):
@@ -258,6 +261,8 @@ def handle(event, folder=DATA, reviewer=review, planner=plan_review):
             if kind == "PostToolUse":
                 item = collect(event)
                 if item:
+                    if item[0] in ("edit", "source"):
+                        state.pop("awaiting_edit", None)
                     record(state, item)
                     save(db, key, state)
                 return {}
@@ -276,6 +281,13 @@ def handle(event, folder=DATA, reviewer=review, planner=plan_review):
                 return {"decision":"block", "reason":message, "systemMessage":output["systemMessage"]}
             if state["mode"] == "design":
                 return finish(db, key, state, "design_only")
+            # Some clients interpret a deferred first patch as a request to end the turn.
+            if state.pop("awaiting_edit", False):
+                save(db, key, state)
+                log(db, key, state, "plan_resume")
+                return {"decision": "block", "systemMessage": "调用 开智 方案预审 · 恢复开发",
+                        "reason": "预审已通过。旧补丁未执行，请在原授权内按修正方案继续，无需重新确认。"
+                                  "若确有外部阻碍或用户要求停止，请说明并结束。\n" + state["approved_plan"]}
             if not answer.strip() or (not state["round"] and not eligible(state, answer)):
                 return finish(db, key, state, "skip_local")
             if not state["prior"] and not state["round"] and state["mode"] == "unknown":

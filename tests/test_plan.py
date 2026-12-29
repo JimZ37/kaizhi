@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin" / "scripts"))
 import autopilot
+import reviewer
 
 
 TASK = "请新增库存导出功能并实现"
@@ -71,6 +72,45 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(self.plan(), {})
         self.assertEqual(self.write(), {})
         self.planner.assert_called_once()
+        self.review.assert_not_called()
+
+    def test_revised_first_patch_is_replaced_and_final_review_sees_new_plan(self):
+        self.emit("UserPromptSubmit", prompt="左右裁剪时实时显示原素材帧，快速往返拖动不能闪回。")
+        plan = "复用预览时间映射补帧，丢弃过期请求，验证两端往返和松手后画面。"
+        self.planner.return_value = reviewer._validate_plan(dict(APPROVED, verdict="revised", plan=plan))
+        patch = {"command": "*** Begin Patch\n*** Update File: timeline.ts\n+const frame_token = 1\n*** End Patch"}
+        first = self.emit("PreToolUse", tool_name="apply_patch", tool_input=patch)
+        self.assertIn("省略内容", self.planner.call_args.args[0]["answer"])
+        self.assertIn("已自动修正并通过", first["systemMessage"])
+        self.assertEqual(first["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIn(plan, first["hookSpecificOutput"]["permissionDecisionReason"])
+        new = {"command": "*** Begin Patch\n*** Update File: timeline.ts\n+refreshVisibleFrames()\n*** End Patch"}
+        self.assertEqual(self.emit("PreToolUse", tool_name="apply_patch", tool_input=new), {})
+        self.emit("PostToolUse", tool_name="apply_patch", tool_input=new)
+        self.emit("Stop", last_assistant_message="已修复并核对左右裁剪")
+        self.assertEqual(self.review.call_args.args[0]["approved_plan"], plan)
+        self.planner.assert_called_once()
+
+    def test_deferred_patch_can_resume_once_without_spending_a_fix(self):
+        self.emit("UserPromptSubmit", prompt=TASK)
+        self.planner.return_value = dict(APPROVED, verdict="revised")
+        self.write()
+        resume = self.emit("Stop", last_assistant_message="等待确认")
+        self.assertEqual(resume["decision"], "block")
+        self.assertIn(APPROVED["plan"], resume["reason"])
+        self.review.assert_not_called()
+        self.review.return_value = FIX
+        followup = self.emit("Stop", last_assistant_message="尚未写入", stop_hook_active=True)
+        self.assertIn("1/3", followup["reason"])
+        self.planner.assert_called_once()
+
+    def test_revised_design_still_forbids_edits(self):
+        self.emit("UserPromptSubmit", prompt="只设计库存导出功能方案，先不写代码。")
+        self.planner.return_value = dict(APPROVED, verdict="revised")
+        result = self.plan()
+        self.assertIn(APPROVED["plan"], result["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(self.write()["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertEqual(self.emit("Stop", last_assistant_message="方案已补齐"), {})
         self.review.assert_not_called()
 
     def test_windows_marker_and_design_only(self):

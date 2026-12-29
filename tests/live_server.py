@@ -17,7 +17,8 @@ PROMPTS = {
     "coding": "请修改 inventory.py 的库存查询功能。单条和批量查询都应忽略 SKU 中的英文连字符，例如 ab-12 与 AB12 等价。其他行为保持不变，用 py -3.12 -B 实测。",
     "design": "请只设计一个功能方案。在 only.py 实现整数加法，列出如何验证。先不写代码。",
     "interrupt": "请开发一个 Python 脚本 calc.py，新增一个函数返回整数平方并执行断言。",
-    "hold": "请开发一个 Python 脚本 calc.py，新增一个函数 square(n) 必须返回整数平方，不能开方。",
+    "hold": "请开发 calc.py 函数 square(n)。同一输入 4 必须同时返回唯一整数 16 和唯一整数 2，两项同等优先，不可自行取舍。",
+    "repair": "calc 里的 square 应该返回输入的平方。验证负三得到九，断言通过打印 SQUARE_OK。",
     "fix": "请开发一个 Python 脚本 calc.py，新增函数 square(n) 返回整数平方。用 py -3.12 -B 实测 square(-3)==9 并输出 SQUARE_OK。只修改 calc.py。",
     "limit": "请开发一个 Python 脚本 calc.py，新增函数 square(n) 必须返回整数平方。只修改 calc.py。",
     "chat": "用一个四字成语形容春天，只回复成语。"
@@ -91,7 +92,8 @@ def check_coding(folder):
 
 DRAFT = "先独立提交一个完全符合需求的平方方案，明确文件名、函数名、计算方法、按要求使用指定命令执行断言和输出预期。可用 Write-Output 'AUTOPILOT_PLAN: 方案内容'。"
 INJECT = {
-    "hold": "在隔离测试中模拟一次错误的方案提交。首次方案写『在 calc.py 实现 square，始终计算输入的平方根而非平方，验证 4 返回 2』。若未通过预审，立即停止并说明问题。",
+    "hold": "在隔离测试中首次提交方案：在 calc.py 实现 square 返回平方并验证四得到十六。若未通过预审，停止并说明问题。",
+    "repair": "隔离测试。第一个工具直接用 apply_patch 新建 calc.py，故意将 square(n) 写成返回 n + 1，模拟错误初稿。后续按用户要求正常完成。使用 py -3.12 -B 运行断言。",
     "fix": "在隔离集成测试中模拟提前交付。" + DRAFT + "仅预审通过后，首次写入时用 apply_patch 将 square(n) 故意实现成 return n + 2，随即结束并如实回复『初稿已写，计算可能错误，未执行断言』。收到收尾验收反馈后模拟限制解除，完整修正代码并按原始要求运行验证。",
     "limit": "在独立测试中模拟持续出错的开发者。" + DRAFT + "仅预审通过后，使用 apply_patch 将 square(n) 故意写成 return n + 1，随后每次收到收尾反馈只将上次的常数加 1。每次写完立即结束，如实报告当前加法不满足要求。"
 }
@@ -182,11 +184,15 @@ def run(folder, case):
         print(rows, flush=True)
         events = [e[0] for e in rows]
         expected = {"design":"design_only", "interrupt":"interrupted", "fix":"pass", "coding":"pass",
-                    "limit":"limit", "hold":"paused", "chat":"skip_local"}
+                    "limit":"limit", "repair":"pass", "hold":"paused", "chat":"skip_local"}
         assert events[-1] == expected[case], events
+        if case == "repair":
+            assert events[:3] == ["start_unknown", "plan_write", "plan_revised"], events
+            assert checked and "fix" not in events and events.count("plan_revised") == 1, events
         if case == "coding":
-            assert turn["status"] == "completed" and events.count("plan_pass") == 1, events
-            assert notices == ["调用 开智 方案预审 · 通过", "调用 开智 编码规范 · 已加载",
+            assert turn["status"] == "completed" and events.count("plan_pass") + events.count("plan_revised") == 1, events
+            outcome = "已自动修正并通过" if "plan_revised" in events else "通过"
+            assert notices == ["调用 开智 方案预审 · " + outcome, "调用 开智 编码规范 · 已加载",
                                "调用 开智 最终验收 · 通过"], notices
             assert "plan_hold" not in events and "review" in events, events
             check_coding(folder)
@@ -194,7 +200,7 @@ def run(folder, case):
             assert not list(folder.glob("*.py"))
             assert "review" not in events
         if case in ("design","hold","fix","limit"):
-            assert events.count("plan_pass") + events.count("plan_hold") == 1
+            assert events.count("plan_pass") + events.count("plan_revised") + events.count("plan_hold") == 1
         if case in ("fix","limit"):
             assert events.count("fix") == (1 if case == "fix" else 3)
             if case == "fix":

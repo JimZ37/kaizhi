@@ -26,9 +26,11 @@ Suppose you want SKU searches to ignore hyphens in both single and batch queries
 
 | Stage | What happens |
 | --- | --- |
-| Plan review | One refinement pass. A conflict, missing decision or failed review pauses development. |
+| Plan review | One automatic revision before deciding. Codex investigates technical gaps. Conflicting requirements, unclear goals, missing decisions or permissions, and review failures pause development. |
 | Coding | Prefer existing components and fix shared causes. Eligible coding subagents receive the same guidance. |
 | Final review | Up to three correction rounds. Two consecutive rounds without fresh evidence stop the loop if the result still falls short. |
+
+A partial first patch is enough when the goal is clear. Kaizhi fills in missing implementation and verification steps. When you see “调用 开智 方案预审 · 已自动修正并通过”, the original conversation continues with the revised plan and resubmits a deferred patch if needed. No confirmation is required. This does not use any of the three final correction rounds.
 
 Runtime notifications are in Chinese. Look for 方案预审 (plan review), 编码规范 (coding guidance) and 最终验收 (final review). You may need to expand the hook details. 已加载 means the rules loaded. 通过 means the check passed.
 
