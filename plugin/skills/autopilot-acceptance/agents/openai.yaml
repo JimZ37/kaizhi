@@ -1,0 +1,4 @@
+interface:
+  display_name: "开智"
+  short_description: "先核对方案，复用已有实现并修复根因，最后按原始目标验证交付结果"
+  default_prompt: "使用 $autopilot-acceptance 核查本次开发的交付结果。"

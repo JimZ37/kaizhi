@@ -1,0 +1,25 @@
+{
+  "name": "autopilot",
+  "version": "1.2.3",
+  "description": "一次方案预审，内置 Ponytail 编码规范，按实际结果收尾验收。最多自动追加三轮修正。",
+  "author": {
+    "name": "Local developer"
+  },
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "开智",
+    "shortDescription": "预审方案、按 Ponytail 规范编码、自动复核结果",
+    "longDescription": "开工前独立核对一次方案，未通过则暂停。编码时优先复用项目现有实现，从共同根因修复问题。交付前核对真实证据，最多追加三轮必要修正。",
+    "developerName": "Local developer",
+    "category": "Productivity",
+    "capabilities": [
+      "Instructions",
+      "Lifecycle hooks"
+    ],
+    "brandColor": "#08785F",
+    "defaultPrompt": [
+      "使用 $autopilot-acceptance 验收刚才的改动。"
+    ]
+  }
+}

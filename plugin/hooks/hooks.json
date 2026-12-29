@@ -1,0 +1,78 @@
+{
+  "hooks": {
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3.12 -I -B -c \"import os,sys;sys.path.insert(0,os.path.join(os.environ['PLUGIN_ROOT'],'scripts'));import autopilot;autopilot.main()\"",
+            "timeout": 5,
+            "statusMessage": "开智 · 同步编码规范"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3.12 -I -B -c \"import os,sys;sys.path.insert(0,os.path.join(os.environ['PLUGIN_ROOT'],'scripts'));import autopilot;autopilot.main()\"",
+            "timeout": 5,
+            "statusMessage": "开智 · 识别开发目标"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(Bash|apply_patch|exec_command|write_stdin|Edit|Write)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3.12 -I -B -c \"import os,sys;sys.path.insert(0,os.path.join(os.environ['PLUGIN_ROOT'],'scripts'));import autopilot;autopilot.main()\"",
+            "timeout": 5,
+            "statusMessage": "开智 · 记录验收证据"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3.12 -I -B -c \"import os,sys;sys.path.insert(0,os.path.join(os.environ['PLUGIN_ROOT'],'scripts'));import autopilot;autopilot.main()\"",
+            "timeout": 115,
+            "statusMessage": "开智 · 独立复核交付结果"
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -3.12 -I -B -c \"import os,sys;sys.path.insert(0,os.path.join(os.environ['PLUGIN_ROOT'],'scripts'));import autopilot;autopilot.main()\"",
+            "timeout": 3,
+            "statusMessage": "开智 · 停止复核"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "timeout": 110,
+            "type": "command",
+            "statusMessage": "开智 · 核对方案与开发权限",
+            "command": "py -3.12 -I -B -c \"import os,sys;sys.path.insert(0,os.path.join(os.environ['PLUGIN_ROOT'],'scripts'));import autopilot;autopilot.main()\""
+          }
+        ],
+        "matcher": ".*"
+      }
+    ]
+  }
+}

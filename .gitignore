@@ -1,0 +1,15 @@
+*
+!*/
+!.gitignore
+!LICENSE
+!README.md
+!.agents/plugins/marketplace.json
+!plugin/.codex-plugin/plugin.json
+!plugin/hooks/hooks.json
+!plugin/PONYTAIL-LICENSE.txt
+!plugin/scripts/*.py
+!plugin/skills/autopilot-acceptance/SKILL.md
+!plugin/skills/autopilot-acceptance/agents/openai.yaml
+!plugin/skills/autopilot-acceptance/references/coding.md
+!inspect_install.py
+!tests/*.py
