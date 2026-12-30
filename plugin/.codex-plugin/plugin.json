@@ -1,6 +1,6 @@
 {
   "name": "autopilot",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "仅大型开发和复杂迭代自动预审，内置 Ponytail 编码规范，按实际结果收尾验收。最多自动追加三轮修正。",
   "author": {
     "name": "Local developer"

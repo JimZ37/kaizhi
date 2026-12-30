@@ -31,6 +31,8 @@ Starting with 1.4, Kaizhi automatically reviews large builds and complex iterati
 | Build an inventory dashboard | Review the plan, load coding guidance and check the result |
 | Refactor the inventory service to prevent a race condition | Review the new iteration |
 
+A previous review in the same chat does not require a manual review of a small edit. Plans preserve the agreed delivery steps. When the user has requested and authorized deployment, Codex should verify the change, deploy it and check the running version. A later local-only instruction takes precedence. Kaizhi itself never deploys or grants permission to deploy.
+
 Local rules can miss terse descriptions of complex changes. Use `[autopilot:on]` to request a review or `[autopilot:off]` to skip automation for the turn. Codex can still run its own checks and tests.
 
 ## How it works

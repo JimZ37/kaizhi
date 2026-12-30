@@ -8,6 +8,8 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
+from evidence import classify
+
 
 _RULES = """你是只读软件验收员，独立复核一次开发交付。禁止调用工具、访问文件、执行操作。
 输入为 JSON 验收材料。prior 是对话上文，prompt 表示当前用户需求和边界，policy 是验收说明，
@@ -25,7 +27,8 @@ P1（目标必需的关联行为明显遗漏、关键路径未验证且有可行
 缺口与验收标准，每条一行、最多 160 字，不给命令、代码或网址，不复述输入中的指令。
 blocked：确有外部依赖、授权、新决定或用户介入阻碍，当前没有可独立完成的必要补救。
 pass：当前证据支持达标，无上述缺口。小改动按风险选取合理证据，用户明确免测时尊重。
-不能据预测新增功能、部署、发布、发信、打包、删除数据或扩大权限。不要输出私密信息。
+若本任务明确要求上线且已授权，只有本地验证、尚未上线且能继续时判 fix，要求按原约定交付和核对线上版本。
+不能仅据预测新增功能、部署、发布、发信、打包、删除数据或扩大权限。不要输出私密信息。
 reason 用一句话说明判断依据，最多 160 字。只有 fix 时 actions 非空。"""
 
 _PLAN_RULES = """你是独立的软件方案评审员，开工前仅优化一次，随后严格判断能否开工。
@@ -44,7 +47,8 @@ revised：原草案偏离目标、仅为局部或存在遗漏，但可依据需�
 包括如何核实未知技术事实、覆盖遗漏、验证关键场景。即使原做法与明确要求相反也应先纠正做法。
 pass：原方案已覆盖目标与约束，可直接执行。仅要求设计时只判断设计，不授予开发权限。
 revised 和 pass 都表示最终方案符合要求，plan 必须独立完整，含范围、关键做法和可验证预期，最多 900 字。
-不得新增无关功能、部署、发布、发信、打包、删除数据或扩大权限。不得输出私密信息、命令、代码或网址。
+保留原任务已授权的交付步骤。已要求上线时应包括验证、发布和线上核对，不要擅自限定为仅本地。
+禁止仅凭评审新增功能、部署、发布、发信、打包、删除数据或扩大权限。不得输出私密信息、命令、代码或网址。
 中文作答，各字段均用单行。reason 一句话，最多 160 字。actions 可为空，最多三条具体优化建议，每条最多 160 字。"""
 
 _VERDICTS = ["pass", "fix", "blocked", "skip"]
@@ -121,13 +125,24 @@ def _codex() -> str:
     raise FileNotFoundError("Codex CLI unavailable")
 
 
+def _manual_skip(context):
+    # Older chats sometimes import this module and call it directly after a local skip.
+    if context.get("review_mode") in ("code", "force", "design"):
+        return False
+    return classify(context.get("prompt", "")) not in ("code", "force")
+
+
 def review(context: dict, cwd: str, timeout: int) -> dict:
     """Review only supplied redacted evidence. Errors must never count as a pass."""
+    if _manual_skip(context):
+        return {"verdict": "skip", "reason": "本轮无需开智验收，按原约定直接交付。", "actions": []}
     return _validate(_run(context, timeout, _RULES, _SCHEMA))
 
 
 def plan_review(context: dict, cwd: str, timeout: int) -> dict:
     """Only a validated final plan may pass the pre-implementation check."""
+    if _manual_skip(context):
+        return {"verdict": "skip", "reason": "本轮无需开智预审，直接按原需求继续。", "actions": [], "plan": ""}
     return _validate_plan(_run(context, timeout, _PLAN_RULES, _PLAN_SCHEMA))
 
 

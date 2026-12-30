@@ -163,13 +163,44 @@ class PlanTest(unittest.TestCase):
                 "Change the export button label in app.tsx", "跑一下测试", "把版本号改成1.4.0")):
             turn = str(i)
             with self.subTest(prompt=prompt):
-                self.assertEqual(self.emit("UserPromptSubmit", turn, prompt=prompt), {})
+                result = self.emit("UserPromptSubmit", turn, prompt=prompt)
+                self.assertNotIn("systemMessage", result)
+                self.assertNotIn("AUTOPILOT_PLAN", str(result))
                 self.assertEqual(self.plan(turn), {})
                 self.assertEqual(self.write(turn), {})
                 self.emit("PostToolUse", turn, tool_name="apply_patch", tool_input={"command": PATCH})
                 self.assertEqual(self.emit("Stop", turn, last_assistant_message="已修改 export.py"), {})
         self.planner.assert_not_called()
         self.review.assert_not_called()
+
+    def test_old_chat_cannot_restart_review_for_a_small_icon_edit(self):
+        self.emit("UserPromptSubmit", prompt=TASK)
+        self.plan()
+        self.emit("Stop", last_assistant_message="已验收")
+        prompt = "这两个地方只要留图标就行，不要文字了"
+        result = self.emit("UserPromptSubmit", "next", prompt=prompt)
+        self.assertNotIn("systemMessage", result)
+        self.assertIn("不手动运行", result["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(self.write("next"), {})
+        self.assertEqual(self.emit("Stop", "next", last_assistant_message="已经修改图标"), {})
+        self.planner.assert_called_once()
+        self.review.assert_called_once()
+        with patch.object(reviewer, "_run") as run:
+            for check in (reviewer.plan_review, reviewer.review):
+                self.assertEqual(check({"prompt": prompt}, "", 1)["verdict"], "skip")
+            run.assert_not_called()
+            run.return_value = APPROVED
+            reviewer.plan_review({"prompt": "[强制验收] " + prompt}, "", 1)
+            run.assert_called_once()
+
+    def test_local_plan_does_not_cancel_delivery(self):
+        self.emit("UserPromptSubmit", prompt=TASK + "，验证通过后发布到已授权的测试站。")
+        feedback = self.plan()["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("核对实际版本", feedback)
+        self.review.return_value = dict(FIX, actions=["完成约定的测试站交付"])
+        retry = self.emit("Stop", last_assistant_message="本地验证完成，尚未发布。")
+        self.assertIn("已授权的测试站", self.review.call_args.args[0]["prompt"])
+        self.assertIn("核对实际版本", retry["reason"])
 
     def test_same_chat_large_then_small_then_complex(self):
         for turn, prompt, count in (
