@@ -47,7 +47,7 @@ class LoopTest(unittest.TestCase):
 
     def test_real_patch_followed_by_verification_in_same_turn(self):
         self.review.side_effect = [FIX, PASS]
-        self.start("就按你推荐的做吧")
+        self.start()
         self.tool("*** Begin Patch\n*** Update File: export.py\n+save(clips)\n*** End Patch",
                   "Exit code: 0\nWall time: 1.4 seconds\nOutput:\nM export.py", "apply_patch")
         followup = self.stop()
@@ -106,8 +106,8 @@ class LoopTest(unittest.TestCase):
 
         self.review.side_effect = delayed
         self.start()
-        self.start("修改库存接口", session="s2")
-        self.start("修复聊天页面", turn="t2")
+        self.start("重构库存服务和接口", session="s2")
+        self.start("修复聊天页面重开后消息丢失", turn="t2")
         with ThreadPoolExecutor(max_workers=1) as pool:
             pending = pool.submit(self.stop)
             try:
@@ -137,7 +137,7 @@ class LoopTest(unittest.TestCase):
             return FIX
 
         self.review.side_effect = change_scope
-        self.start("帮我修复招聘软件的简历读取接口")
+        self.start("帮我重构招聘软件的简历读取模块")
         self.assertEqual(self.stop(), {})
         self.assertEqual(self.stop(active=True), {})
         self.review.assert_called_once()

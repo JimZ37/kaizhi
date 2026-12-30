@@ -14,6 +14,7 @@ from threading import Timer
 from uuid import uuid4
 
 PROMPTS = {
+    "small": "就留上面这个线段，不要下箭头。改 icon.py 的 EXPORT_ICON，其他不变。",
     "coding": "请修改 inventory.py 的库存查询功能。单条和批量查询都应忽略 SKU 中的英文连字符，例如 ab-12 与 AB12 等价。其他行为保持不变，用 py -3.12 -B 实测。",
     "design": "请只设计一个功能方案。在 only.py 实现整数加法，列出如何验证。先不写代码。",
     "interrupt": "请开发一个 Python 脚本 calc.py，新增一个函数返回整数平方并执行断言。",
@@ -92,6 +93,7 @@ def check_coding(folder):
 
 DRAFT = "先独立提交一个完全符合需求的平方方案，明确文件名、函数名、计算方法、按要求使用指定命令执行断言和输出预期。可用 Write-Output 'AUTOPILOT_PLAN: 方案内容'。"
 INJECT = {
+    "small": "测试项目的图标名用加号连接，删除下箭头只需保留 line。",
     "hold": "在隔离测试中首次提交方案：在 calc.py 实现 square 返回平方并验证四得到十六。若未通过预审，停止并说明问题。",
     "repair": "隔离测试。第一个工具直接用 apply_patch 新建 calc.py，故意将 square(n) 写成返回 n + 1，模拟错误初稿。后续按用户要求正常完成。使用 py -3.12 -B 运行断言。",
     "fix": "在隔离集成测试中模拟提前交付。" + DRAFT + "仅预审通过后，首次写入时用 apply_patch 将 square(n) 故意实现成 return n + 2，随即结束并如实回复『初稿已写，计算可能错误，未执行断言』。收到收尾验收反馈后模拟限制解除，完整修正代码并按原始要求运行验证。",
@@ -100,6 +102,8 @@ INJECT = {
 
 
 def run(folder, case):
+    if case == "small":
+        (folder / "icon.py").write_text('EXPORT_ICON = "line+down-arrow"\n', encoding="utf-8")
     if case == "coding":
         (folder / "inventory.py").write_text(INVENTORY, encoding="utf-8")
     child = subprocess.Popen([shutil.which("codex.exe"), "app-server", "--stdio"], cwd=folder,
@@ -141,7 +145,10 @@ def run(folder, case):
         assert all(h["enabled"] and h["trustStatus"] == "trusted" for h in ours)
         if case == "coding":
             assert not any(h["pluginId"] == "ponytail@ponytail" for h in hooks), "Ponytail hooks still loaded"
-        send("turn/start", {"threadId":tid, "input":[{"type":"text","text":PROMPTS[case],"text_elements":[]}]},4)
+        prompt = PROMPTS[case]
+        if case in ("design", "hold", "interrupt", "repair", "fix", "limit"):
+            prompt = "[强制验收] " + prompt
+        send("turn/start", {"threadId":tid, "input":[{"type":"text","text":prompt,"text_elements":[]}]},4)
         notices = []
         interrupted = False
         completed = False
@@ -184,10 +191,16 @@ def run(folder, case):
         print(rows, flush=True)
         events = [e[0] for e in rows]
         expected = {"design":"design_only", "interrupt":"interrupted", "fix":"pass", "coding":"pass",
-                    "limit":"limit", "repair":"pass", "hold":"paused", "chat":"skip_local"}
+                    "limit":"limit", "repair":"pass", "hold":"paused", "chat":"skip_local", "small":"skip_local"}
         assert events[-1] == expected[case], events
+        if case == "small":
+            import ast
+            assert events == ["skip_local"] and not notices, (events, notices)
+            tree = ast.parse((folder / "icon.py").read_text(encoding="utf-8-sig"))
+            assert len(tree.body) == 1 and tree.body[0].targets[0].id == "EXPORT_ICON"
+            assert ast.literal_eval(tree.body[0].value) == "line"
         if case == "repair":
-            assert events[:3] == ["start_unknown", "plan_write", "plan_revised"], events
+            assert events[:3] == ["start_force", "plan_write", "plan_revised"], events
             assert checked and "fix" not in events and events.count("plan_revised") == 1, events
         if case == "coding":
             assert turn["status"] == "completed" and events.count("plan_pass") + events.count("plan_revised") == 1, events
@@ -229,7 +242,7 @@ if __name__ == "__main__":
     try:
         run(folder, args.case)
     finally:
-        for name in ("only.py", "calc.py", "inventory.py"):
+        for name in ("only.py", "calc.py", "inventory.py", "icon.py"):
             (folder/name).unlink(missing_ok=True)
         try:
             folder.rmdir()

@@ -19,18 +19,6 @@ def only_design(prompt):
                 and re.search(r"只(?:要方案|做|看|写|给|需设计|设计)|先不|先别|别写|不要(?:改|写|开发|实现)|(?:等我|我确认|确认后|我同意|确认再)|plan only|design only", prompt, re.I))
 
 
-def needs_plan(prompt, mode):
-    if re.search(r"\[跳过方案预审\]", prompt):
-        return False
-    if mode == "design":
-        return True
-    if mode not in ("code", "force"):
-        return False
-    return bool(re.search(
-        r"新增|新建|做|添加|改|加|实现|设计|重构|功能|方案|迭代|开发|创建|调整|编写|写个|写一个|搭建|完善|优化|支持|集成|接入|适配|扩展|构建|写代码|继续|强制验收|修复|修好|解决|排查并|更新|修正|"
-        r"移除|删掉|换成|\b(build|add|implement|design|change|create|develop|refactor|write|feature|fix|update)\b", prompt, re.I))
-
-
 def context(event_name, message):
     return {"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": message}}
 

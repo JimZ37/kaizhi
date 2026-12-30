@@ -20,6 +20,19 @@ Paste this into a signed-in local Codex conversation on Windows.
 
 You need Git, Codex CLI and Python 3.12 with the Windows `py` launcher. Installation applies to your user account. Reviews use your Codex account and may include code and conversation excerpts. If you send just the URL, Codex may ask what you want to do.
 
+## When reviews run
+
+Starting with 1.4, Kaizhi automatically reviews large builds and complex iterations. It evaluates the current request locally without a model call. A previous large task does not turn on reviews for future turns.
+
+| Request | Behavior |
+| --- | --- |
+| Keep the line and remove the down arrow | Skip both reviews |
+| Use option 01 and continue with the plan | Skip both reviews, even when editing source files |
+| Build an inventory dashboard | Review the plan, load coding guidance and check the result |
+| Refactor the inventory service to prevent a race condition | Review the new iteration |
+
+Local rules can miss terse descriptions of complex changes. Use `[autopilot:on]` to request a review or `[autopilot:off]` to skip automation for the turn. Codex can still run its own checks and tests.
+
 ## How it works
 
 Suppose you want SKU searches to ignore hyphens in both single and batch queries. Kaizhi checks that the plan covers both paths. It prompts Codex to look for a shared function and preserve existing validation. Before delivery, a separate session checks the changes and test evidence for missed requirements.

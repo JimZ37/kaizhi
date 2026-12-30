@@ -74,30 +74,27 @@ def start(db, key, event, previous):
     prompt = event.get("prompt") or ""
     if prompt.startswith((LABEL, "[AutoPilot 自动验收")):
         return {}
-    mode = classify(prompt)
+    explicit_design = planning.only_design(prompt)
+    design = event.get("permission_mode") == "plan" or explicit_design
+    mode = classify(prompt, design)
     db.execute("DELETE FROM tasks WHERE time < unixepoch()-86400")
     db.execute("DELETE FROM log WHERE time < unixepoch()-2592000")
     if mode == "off":
         return finish(db, key, previous or {}, "disabled")
-    if mode == "unknown" and re.search(r"就按|接着|继续|照做|按.{0,10}方案|go ahead|continue", prompt, re.I):
-        history = prior_messages(event, prompt)
-        if history and classify(history) == "code":
-            mode = "code"
-    if event.get("permission_mode") == "plan" or planning.only_design(prompt):
-        if not re.search(r"代码|功能|程序|编程|接口|软件|组件|系统|网站|插件|脚本|前端|后端|应用|页面|数据库|开发|api|feature|app\b", prompt, re.I):
-            return finish(db, key, previous or {}, "skip_local")
-        mode = "design"
-    if mode in ("discuss", "other") and not previous:
+    if not previous and mode not in ("code", "force"):
+        if explicit_design:
+            # Preserve a design-only boundary without starting a reviewer.
+            save(db, key, {"mode": "design", "busy": "", "items": [], "round": 0})
+            log(db, key, {}, "design_local")
+            return {}
         return finish(db, key, {}, "skip_local")
-    state = previous or {"round": 0, "items": [], "fingerprints": [], "stall": 0, "prior": ""}
-    if mode in ("code", "force", "design") or not previous:
-        state["mode"] = mode
-    if not previous and mode in ("code", "force", "design"):
-        state["prior"] = prior_messages(event, prompt)
-    state["prompt"] = clean(state.get("prompt", "") + "\n" + prompt, 6500 if state["mode"] != "unknown" else 1200)
+    state = previous or {"round": 0, "items": [], "fingerprints": [], "stall": 0,
+                         "mode": mode, "prior": prior_messages(event, prompt)}
+    if design:
+        state["mode"] = "design"
+    state["prompt"] = clean(state.get("prompt", "") + "\n" + prompt, 6500)
     state["busy"] = ""
-    if not state["round"] and "plan" not in state and (planning.needs_plan(prompt, mode) or
-            (mode == "code" and re.search(r"就按|接着|照做|go ahead|continue", prompt, re.I))):
+    if not previous and "[跳过方案预审]" not in prompt:
         state["plan"] = "pending"
     save(db, key, state)
     log(db, key, state, "start_" + state["mode"])
@@ -118,15 +115,6 @@ def record(state, item):
     # Keep both edits and checks in a long run.
     state["items"] = [x for i, x in enumerate(state["items"])
                       if sum(y[0] == x[0] for y in state["items"][i:]) <= 7]
-
-
-def eligible(state, answer):
-    if state["mode"] in ("code", "force"):
-        return True
-    if any(kind == "source" for kind, _ in state["items"]):
-        return True
-    return bool(re.search(r"(已|完成|修复|修改|修好|新增|更新|实现|改好|测试|implemented|fixed|added|changed|updated)", answer, re.I)
-                and (classify(answer) == "code" or (state["items"] and classify(state["prior"]) == "code")))
 
 
 def material(state, answer):
@@ -247,18 +235,12 @@ def handle(event, folder=DATA, reviewer=review, planner=plan_review):
             if kind == "PreToolUse":
                 if state.get("plan") == "hold":
                     return planning.defer(state["hold"])
-                if "plan" not in state and not state["round"] and "[跳过方案预审]" not in state["prompt"]:
-                    # Short or ambiguous requests can turn out to be development only at first edit.
-                    item = collect(event)
-                    if item and item[0] == "source" and not any(t == "source" for t, _ in state["items"]):
-                        state.update(plan="pending", mode="code")
-                        state["prior"] = state["prior"] or prior_messages(event, state["prompt"])
-                if state["mode"] == "design" and state.get("plan") == "pass" and not planning.read_only(event):
+                if state["mode"] == "design" and state.get("plan") != "pending" and not planning.read_only(event):
                     return planning.defer("本轮只设计方案，不能执行开发。")
                 if state.get("plan") != "pending":
                     return {}
                 return preflight(db, key, state, event, planner)
-            if kind == "PostToolUse":
+            if kind == "PostToolUse" and state["mode"] != "design":
                 item = collect(event)
                 if item:
                     if item[0] in ("edit", "source"):
@@ -288,10 +270,8 @@ def handle(event, folder=DATA, reviewer=review, planner=plan_review):
                 return {"decision": "block", "systemMessage": "调用 开智 方案预审 · 恢复开发",
                         "reason": "预审已通过。旧补丁未执行，请在原授权内按修正方案继续，无需重新确认。"
                                   "若确有外部阻碍或用户要求停止，请说明并结束。\n" + state["approved_plan"]}
-            if not answer.strip() or (not state["round"] and not eligible(state, answer)):
+            if not answer.strip():
                 return finish(db, key, state, "skip_local")
-            if not state["prior"] and not state["round"] and state["mode"] == "unknown":
-                state["prior"] = prior_messages(event, state["prompt"])
             if state["round"] and not event.get("stop_hook_active"):
                 return finish(db, key, state, "stale")
             state["stall"] = 0 if state.get("progress") or not state["round"] else state["stall"] + 1
